@@ -27,8 +27,8 @@ public class SenderFabric extends Base {
             createSender(TypeSend.MULTIPART, new MultipartSender(config.getSendUrl() + "/multipart"));
             createSender(TypeSend.CHUNK, new ChunkSender(config.getSendUrl() + "/chunk"));
             createSender(TypeSend.GRPC, new GrpcSender(config.getGrpcHost(), config.getGrpcPort(), config.getChunkSize()));
-        } catch (IOException e) {
-            throw new SendException("cant create grpc Sender");
+        } catch (Exception e) {
+            throw new SendException("Failed to initialize senders. Real cause: " + e.getMessage());
         }
     }
 

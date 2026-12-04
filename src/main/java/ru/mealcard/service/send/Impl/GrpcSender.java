@@ -29,23 +29,17 @@ public class GrpcSender extends Base implements Sender {
     private final int chunkSize;
 
     public GrpcSender(String host, int port, int chunkSize) throws IOException {
-        try (InputStream resource = GrpcSender.class.getResourceAsStream("/server.crt")) {
+        /*SslContext sslContext = GrpcSslContexts.forClient()
+                                   .trustManager(resource)
+                                   .build();*/
 
-            if (resource == null) {
-                throw new IOException("Certificate file 'server.crt' not found in resources root");
-            }
+        this.channel = NettyChannelBuilder
+                .forAddress(host, port)
+                //.sslContext(sslContext)
+                .usePlaintext()
+                .build();
+        this.chunkSize = chunkSize;
 
-            /*SslContext sslContext = GrpcSslContexts.forClient()
-                                    .trustManager(resource)
-                                    .build();*/
-
-            this.channel = NettyChannelBuilder
-                    .forAddress(host, port)
-                    //.sslContext(sslContext)
-                    .usePlaintext()
-                    .build();
-            this.chunkSize = chunkSize;
-        }
     }
 
     private static class UploadContext {

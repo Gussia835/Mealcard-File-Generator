@@ -1,8 +1,11 @@
-FROM gradle:8.7-jdk21 AS builder
+FROM gradle:8.14-jdk21 AS builder
 WORKDIR /app
 
 COPY gradle ./gradle
 COPY gradlew build.gradle settings.gradle ./
+
+RUN chmod +x gradlew
+
 COPY src ./src
 
 RUN chmod +x gradlew

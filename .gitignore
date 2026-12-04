@@ -13,8 +13,6 @@ build/
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
-/logs/
-*.log
 
 ### Eclipse ###
 .apt_generated
@@ -41,6 +39,22 @@ bin/
 ### Mac OS ###
 .DS_Store
 
+*.crt
+*.key
+
+
+
+incoming/
+target/
+generator_output/
+out/
+postgres_data/
+oracle_data/
+logs/
 server.crt
 server.key
-src/main/resources/keystore.p12
+**/src/main/resources/keystore.p12
+
+.env
+.env.local
+*.env
