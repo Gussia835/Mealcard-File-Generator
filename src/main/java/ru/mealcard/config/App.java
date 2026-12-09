@@ -3,10 +3,14 @@ package ru.mealcard.config;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ru.mealcard.Base;
+import ru.mealcard.accountsDispatcher.SyncDispatcherService;
+import ru.mealcard.accountsDispatcher.TempToGenMergeService;
 import ru.mealcard.controller.ErrorHandler;
 import ru.mealcard.controller.GenerateHandler;
 import ru.mealcard.controller.MockHandler;
 import ru.mealcard.controller.SendHandler;
+import ru.mealcard.service.DatabaseManager;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -22,6 +26,10 @@ public class App {
 
     public static void start() {
         Config config = Config.getInstance();
+
+        DatabaseManager db = DatabaseManager.getInstance();
+        logger.info("Database initialized, migrations applied");
+
         executor = Executors.newFixedThreadPool(config.getPoolSize());
 
         
@@ -35,9 +43,15 @@ public class App {
 
             server.setExecutor(executor);
             server.start();
+
+            TempToGenMergeService.getInstance();
+            SyncDispatcherService.getInstance();
+            logger.info("Background services started");
+
         } catch (IOException e) {
-            logger.error("failed start server: {}", e.getMessage(), e);
+            logger.error("Failed to start server: {}", e.getMessage(), e);
             executor.shutdown();
+            db.shutdown();
             throw new IllegalStateException("Server start failed", e);
         }
 
@@ -46,12 +60,34 @@ public class App {
     }
 
     public static void stop() {
-        if (server != null) {
-            server.stop(0);
+
+        logger.info("Shutting down...");
+
+        try {
+            if (SyncDispatcherService.getInstance() != null) {
+                SyncDispatcherService.getInstance().shutdown();
+            }
+        } catch (Exception e) {
+            logger.warn("Failed to shutdown SyncDispatcherService: {}", e.getMessage());
         }
-        if (executor != null) {
-            executor.shutdown();
+
+        try {
+            if (TempToGenMergeService.getInstance() != null) {
+                TempToGenMergeService.getInstance().shutdown();
+            }
+        } catch (Exception e) {
+            logger.warn("Failed to shutdown TempToGenMergeService: {}", e.getMessage());
         }
+
+        if (server != null) server.stop(0);
+        if (executor != null) executor.shutdown();
+
+        try {
+            DatabaseManager.getInstance().shutdown();
+        } catch (Exception e) {
+            logger.warn("Failed to shutdown DatabaseManager: {}", e.getMessage());
+        }
+
         logger.info("Server stopped");
     }
 }

@@ -2,6 +2,7 @@ package ru.mealcard.service.format.impl;
 
 import org.apache.commons.lang3.StringUtils;
 import ru.mealcard.Base;
+import ru.mealcard.repository.AccountRepository;
 import ru.mealcard.utils.format.Visitor;
 import ru.mealcard.service.format.dto.DataForEnrollDTO;
 import ru.mealcard.service.format.dto.EnrollDTO;
@@ -11,10 +12,11 @@ import ru.mealcard.utils.generate_models.TypeProcedure;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 public class EnrollVisitor extends Base implements Visitor<DataForEnrollDTO> {
 
@@ -27,18 +29,37 @@ public class EnrollVisitor extends Base implements Visitor<DataForEnrollDTO> {
     private static final int SUMM_LEN = 20;
     private static final int TYPE_LEN = 2;
 
+    private static final int BUFFER_THRESHOLD = 100;
+    private final AccountRepository accountRepository = AccountRepository.getInstance();
+
+
     @Override
     public void visit(Path targetFile, DataForEnrollDTO dto) {
         info("Writing ENROLL file: {}", targetFile.getFileName());
 
         int recordCount = 0;
+        List<String> accountBuffer = new ArrayList<>(BUFFER_THRESHOLD);
+
         try (BufferedWriter writer = Files.newBufferedWriter(targetFile, FileEncoding.WINDOWS_1251.getCharset())) {
             writeHeader(writer, dto);
 
             for (EnrollDTO record : dto.getRecords()) {
                 writeRecord(writer, record);
-                debug("writting record: {}", record.getFio(), record.getType(), record.getSumm(), record.getAccount());
+                debug("writing record: fio={}, type={}, summ={}, account={}",
+                        record.getFio(), record.getType(), record.getSumm(), record.getAccount());
+
                 recordCount++;
+
+                accountBuffer.add(record.getAccount());
+
+                if (accountBuffer.size() >= BUFFER_THRESHOLD) {
+                    accountRepository.saveAccountsToTempBatch(accountBuffer);
+                    accountBuffer.clear();
+                }
+            }
+
+            if (!accountBuffer.isEmpty()) {
+                accountRepository.saveAccountsToTempBatch(accountBuffer);
             }
 
             writeTrailer(writer, recordCount);

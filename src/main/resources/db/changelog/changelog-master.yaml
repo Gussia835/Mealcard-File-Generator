@@ -1,0 +1,107 @@
+databaseChangeLog:
+  - changeSet:
+      id: "001-create-temp-generate-account"
+      author: dmitriyFedotov
+      changes:
+        - createTable:
+            tableName: temp_generate_account
+            columns:
+              - column:
+                  name: account
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: "002-create-generate-account"
+      author: dmitriyFedotov
+      changes:
+        - createTable:
+            tableName: generate_account
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: account
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: is_register_dispatcher
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+              - column:
+                  name: batch_uuid
+                  type: UUID
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: NOW()
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: NOW()
+        - createIndex:
+            indexName: idx_generate_account_unregistered
+            tableName: generate_account
+            unique: false
+            columns:
+              - column:
+                  name: is_register_dispatcher
+            where: "is_register_dispatcher = false"
+
+  - changeSet:
+      id: "003-create-transaction-dispatcher"
+      author: dmitriyFedotov
+      changes:
+        - createTable:
+            tableName: transaction_dispatcher
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+              - column:
+                  name: batch_uuid
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_payload
+                  type: TEXT
+              - column:
+                  name: response_payload
+                  type: TEXT
+              - column:
+                  name: http_status
+                  type: INTEGER
+              - column:
+                  name: accounts_count
+                  type: INTEGER
+                  defaultValueNumeric: 0
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: NOW()
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: NOW()
+        - createIndex:
+            indexName: idx_dispatcher_batch_log_status
+            tableName: transaction_dispatcher
+            unique: false
+            columns:
+              - column:
+                  name: status
