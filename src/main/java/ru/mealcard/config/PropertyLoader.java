@@ -10,14 +10,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class PropertyLoader extends Base {
 
-  @Getter
-  private static final PropertyLoader instance = new PropertyLoader();
+    @Getter
+    private static final PropertyLoader instance = new PropertyLoader();
 
     private static final String EXTERNAL_FILE = "app.config";
     private static final String CLASSPATH_FILE = PropertyKeys.FILE_PROPERTY;
+    private static final Pattern ENV_PATTERN = Pattern.compile("\\$\\{([^}]+)}");
 
     private PropertyLoader() {}
 
@@ -30,6 +33,7 @@ public class PropertyLoader extends Base {
             if (Files.exists(external)) {
                 try (InputStream in = Files.newInputStream(external)) {
                     target.load(in);
+                    resolveEnvVariables(target);
                     info("Loaded config from external file: {}", external.toAbsolutePath());
                     return;
                 } catch (IOException e) {
@@ -43,9 +47,27 @@ public class PropertyLoader extends Base {
                 throw new IllegalStateException("Property file not found: " + CLASSPATH_FILE);
             }
             target.load(in);
+            resolveEnvVariables(target);
             info("Loaded config from classpath (defaults)");
         } catch (IOException e) {
             throw new IllegalStateException("Failed to load config", e);
+        }
+    }
+
+    private void resolveEnvVariables(Properties properties) {
+        for (String key : properties.stringPropertyNames()) {
+            String value = properties.getProperty(key);
+            if (value == null) continue;
+
+            Matcher matcher = ENV_PATTERN.matcher(value);
+            StringBuilder sb = new StringBuilder();
+            while (matcher.find()) {
+                String envName = matcher.group(1);
+                String envValue = System.getenv(envName);
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(envValue != null ? envValue : matcher.group(0)));
+            }
+            matcher.appendTail(sb);
+            properties.setProperty(key, sb.toString());
         }
     }
 }
