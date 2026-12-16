@@ -7,6 +7,7 @@ public final class PropertyKeys {
 
     public static final String PORT_KEY = "server.port";
     public static final String POOL_SIZE_KEY = "server.pool-size";
+    public static final String METRICS_PORT_KEY = "metrics.port";
 
     public static final String ZONE_KEY = "timezone.zone";
 

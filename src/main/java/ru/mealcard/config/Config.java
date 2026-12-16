@@ -32,6 +32,14 @@ public class Config extends Base {
         return Integer.parseInt(get(PropertyKeys.POOL_SIZE_KEY, "2"));
     }
 
+    public int getMetricsPort() {
+        String envPort = System.getenv("METRICS_PORT");
+        if (envPort != null && !envPort.trim().isEmpty()) {
+            return Integer.parseInt(envPort.trim());
+        }
+        return Integer.parseInt(get(PropertyKeys.METRICS_PORT_KEY, "8090"));
+    }
+
     public String getZone() {
         return get(PropertyKeys.ZONE_KEY, "Europe/Moscow");
     }

@@ -7,6 +7,7 @@ import ru.mealcard.Base;
 import ru.mealcard.accountsDispatcher.dto.RegisterAccountRequestDto;
 import ru.mealcard.accountsDispatcher.dto.Target;
 import ru.mealcard.config.Config;
+import ru.mealcard.metrics.MetricsRegistry;
 import ru.mealcard.repository.AccountRepository;
 import ru.mealcard.service.DatabaseManager;
 import ru.mealcard.utils.enums.BatchStatus;
@@ -85,6 +86,7 @@ public class SyncDispatcherService extends Base {
     }
 
     private void syncBatch() {
+        String result = null;
         try (Connection conn = DatabaseManager.getInstance().getConnection()) {
             conn.setAutoCommit(false);
 
@@ -116,10 +118,19 @@ public class SyncDispatcherService extends Base {
             accountRepository.updateAccountsStatus(conn, accounts, batchUuid, success);
 
             conn.commit();
+            result = success ? "success" : "error";
+            MetricsRegistry.getInstance()
+                    .counter("itone_generator_dispatcher_sync_total", "result", result)
+                    .increment();
             info("Batch {} processed: {} accounts, HTTP {}, status={}",
                     batchUuid, accounts.size(), response.statusCode(), status.getValue());
 
         } catch (Exception e) {
+            if (result == null) {
+                MetricsRegistry.getInstance()
+                        .counter("itone_generator_dispatcher_sync_total", "result", "error")
+                        .increment();
+            }
             error("Unexpected error in dispatcher sync: {}", e.getMessage(), e);
         }
     }

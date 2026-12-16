@@ -10,6 +10,7 @@ import ru.mealcard.controller.ErrorHandler;
 import ru.mealcard.controller.GenerateHandler;
 import ru.mealcard.controller.MockHandler;
 import ru.mealcard.controller.SendHandler;
+import ru.mealcard.metrics.MetricsHttpServer;
 import ru.mealcard.service.DatabaseManager;
 
 import java.io.IOException;
@@ -23,6 +24,7 @@ public class App {
 
     private static HttpServer server;
     private static ExecutorService executor;
+    private static MetricsHttpServer metricsServer;
 
     public static void start() {
         Config config = Config.getInstance();
@@ -43,6 +45,8 @@ public class App {
 
             server.setExecutor(executor);
             server.start();
+
+            metricsServer = startMetricsServer(config);
 
             TempToGenMergeService.getInstance();
             SyncDispatcherService.getInstance();
@@ -79,6 +83,10 @@ public class App {
             logger.warn("Failed to shutdown TempToGenMergeService: {}", e.getMessage());
         }
 
+        if (metricsServer != null) {
+            metricsServer.stop();
+            metricsServer = null;
+        }
         if (server != null) server.stop(0);
         if (executor != null) executor.shutdown();
 
@@ -89,5 +97,17 @@ public class App {
         }
 
         logger.info("Server stopped");
+    }
+
+    private static MetricsHttpServer startMetricsServer(Config config) {
+        int metricsPort = config.getMetricsPort();
+        try {
+            MetricsHttpServer server = new MetricsHttpServer(metricsPort);
+            server.start();
+            return server;
+        } catch (IOException e) {
+            logger.error("Failed to start metrics server on port {}: {}", metricsPort, e.getMessage());
+            return null;
+        }
     }
 }

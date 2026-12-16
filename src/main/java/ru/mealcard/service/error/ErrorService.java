@@ -3,6 +3,7 @@ package ru.mealcard.service.error;
 import lombok.Getter;
 import ru.mealcard.Base;
 import ru.mealcard.exception.generation.FileGenerationException;
+import ru.mealcard.metrics.MetricsRegistry;
 import ru.mealcard.service.responseDTO.RequestErrorDTO;
 import ru.mealcard.service.format.dto.EnrollDTO;
 import ru.mealcard.service.mock.MockDataService;
@@ -60,6 +61,7 @@ public class ErrorService extends Base {
             }
         }
 
+        MetricsRegistry.getInstance().counter("itone_generator_files_total", "type", "invalid").increment();
         info("Error file created: {} (type={})", filename, requestDTO.getErrorType());
         return filepath;
     }

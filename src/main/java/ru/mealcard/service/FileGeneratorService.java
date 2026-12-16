@@ -4,6 +4,7 @@ import lombok.Getter;
 import ru.mealcard.Base;
 import ru.mealcard.service.format.dto.DataForEnrollDTO;
 import ru.mealcard.exception.generation.FileGenerationException;
+import ru.mealcard.metrics.MetricsRegistry;
 import ru.mealcard.utils.format.Visitor;
 import ru.mealcard.utils.generate_models.TypeProcedure;
 import ru.mealcard.utils.filename.FilenameGeneratorUtil;
@@ -38,6 +39,7 @@ public class FileGeneratorService extends Base {
         Path output = getConfig().getOutputDir().resolve(filename);
 
         visitor.visit(output, data);
+        MetricsRegistry.getInstance().counter("itone_generator_files_total", "type", "valid").increment();
         info("file created {}", filename);
 
         if (data instanceof DataForEnrollDTO dto) {
