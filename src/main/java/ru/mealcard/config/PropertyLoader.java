@@ -81,8 +81,17 @@ public class PropertyLoader extends Base {
             Matcher matcher = ENV_PATTERN.matcher(value);
             StringBuilder sb = new StringBuilder();
             while (matcher.find()) {
-                String envName = matcher.group(1);
+                String expression = matcher.group(1);
+                int separator = expression.indexOf(':');
+                String envName = separator >= 0 ? expression.substring(0, separator) : expression;
+                String defaultValue = separator >= 0 ? expression.substring(separator + 1) : null;
                 String envValue = System.getenv(envName);
+                if (envValue == null || envValue.isBlank()) {
+                    envValue = System.getProperty(envName);
+                }
+                if (envValue == null || envValue.isBlank()) {
+                    envValue = defaultValue;
+                }
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(envValue != null ? envValue : matcher.group(0)));
             }
             matcher.appendTail(sb);
