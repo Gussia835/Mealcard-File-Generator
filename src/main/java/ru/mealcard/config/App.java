@@ -12,6 +12,8 @@ import ru.mealcard.controller.MockHandler;
 import ru.mealcard.controller.SendHandler;
 import ru.mealcard.metrics.MetricsHttpServer;
 import ru.mealcard.service.DatabaseManager;
+import ru.mealcard.tracing.TracingHttpHandler;
+import ru.mealcard.tracing.TracingRegistry;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -38,10 +40,10 @@ public class App {
         try {
             server = HttpServer.create(new InetSocketAddress(config.getPort()), 0);
 
-            server.createContext("/generate", new GenerateHandler(executor));
-            server.createContext("/mock", new MockHandler(executor));
-            server.createContext("/send", new SendHandler(executor));
-            server.createContext("/error", new ErrorHandler(executor));
+            server.createContext("/generate", new TracingHttpHandler(new GenerateHandler(executor), "POST /generate"));
+            server.createContext("/mock", new TracingHttpHandler(new MockHandler(executor), "POST /mock"));
+            server.createContext("/send", new TracingHttpHandler(new SendHandler(executor), "POST /send"));
+            server.createContext("/error", new TracingHttpHandler(new ErrorHandler(executor), "POST /error"));
 
             server.setExecutor(executor);
             server.start();
@@ -89,6 +91,12 @@ public class App {
         }
         if (server != null) server.stop(0);
         if (executor != null) executor.shutdown();
+
+        try {
+            TracingRegistry.getInstance().close();
+        } catch (Exception e) {
+            logger.warn("Failed to close TracingRegistry: {}", e.getMessage());
+        }
 
         try {
             DatabaseManager.getInstance().shutdown();

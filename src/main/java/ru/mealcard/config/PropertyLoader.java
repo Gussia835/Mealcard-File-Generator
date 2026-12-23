@@ -74,28 +74,45 @@ public class PropertyLoader extends Base {
     }
 
     private void resolveEnvVariables(Properties properties) {
-        for (String key : properties.stringPropertyNames()) {
-            String value = properties.getProperty(key);
-            if (value == null) continue;
+        // Несколько проходов нужны для вложенных ссылок вида ${app.datasource.postgres.url}.
+        int maxPasses = 10;
+        for (int pass = 0; pass < maxPasses; pass++) {
+            boolean changed = false;
+            for (String key : properties.stringPropertyNames()) {
+                String value = properties.getProperty(key);
+                if (value == null || !value.contains("${")) continue;
 
-            Matcher matcher = ENV_PATTERN.matcher(value);
-            StringBuilder sb = new StringBuilder();
-            while (matcher.find()) {
-                String expression = matcher.group(1);
-                int separator = expression.indexOf(':');
-                String envName = separator >= 0 ? expression.substring(0, separator) : expression;
-                String defaultValue = separator >= 0 ? expression.substring(separator + 1) : null;
-                String envValue = System.getenv(envName);
-                if (envValue == null || envValue.isBlank()) {
-                    envValue = System.getProperty(envName);
+                String resolved = resolveValue(value, properties);
+                if (!resolved.equals(value)) {
+                    properties.setProperty(key, resolved);
+                    changed = true;
                 }
-                if (envValue == null || envValue.isBlank()) {
-                    envValue = defaultValue;
-                }
-                matcher.appendReplacement(sb, Matcher.quoteReplacement(envValue != null ? envValue : matcher.group(0)));
             }
-            matcher.appendTail(sb);
-            properties.setProperty(key, sb.toString());
+            if (!changed) break;
         }
+    }
+
+    private String resolveValue(String value, Properties properties) {
+        Matcher matcher = ENV_PATTERN.matcher(value);
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String expression = matcher.group(1);
+            int separator = expression.indexOf(':');
+            String name = separator >= 0 ? expression.substring(0, separator) : expression;
+            String defaultValue = separator >= 0 ? expression.substring(separator + 1) : null;
+            String resolved = System.getenv(name);
+            if (resolved == null || resolved.isBlank()) {
+                resolved = System.getProperty(name);
+            }
+            if (resolved == null || resolved.isBlank()) {
+                resolved = properties.getProperty(name);
+            }
+            if (resolved == null || resolved.isBlank()) {
+                resolved = defaultValue;
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(resolved != null ? resolved : matcher.group(0)));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 }

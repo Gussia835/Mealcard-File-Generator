@@ -3,15 +3,22 @@ package ru.mealcard.service.send.Impl;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import io.grpc.Metadata;
 import io.grpc.netty.shaded.io.grpc.netty.GrpcSslContexts;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
 import io.grpc.netty.shaded.io.netty.handler.ssl.SslContext;
+import io.grpc.stub.MetadataUtils;
 import io.grpc.stub.StreamObserver;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Scope;
 import org.example.grpc.proto.FileChunk;
 import org.example.grpc.proto.GrpcServiceGrpc;
 import org.example.grpc.proto.ResponseGRPC;
 import ru.mealcard.Base;
 import ru.mealcard.exception.send.SendException;
+import ru.mealcard.tracing.TracingRegistry;
 import ru.mealcard.utils.send_models.Sender;
 
 import java.io.File;
@@ -50,8 +57,19 @@ public class GrpcSender extends Base implements Sender {
 
     @Override
     public void send(Path filepath, Map<String, String> metadata) {
-        try {
+        TracingRegistry tracing = TracingRegistry.getInstance();
+        Span span = tracing.tracer().spanBuilder("gRPC upload")
+                .setSpanKind(SpanKind.CLIENT)
+                .setAttribute("rpc.system", "grpc")
+                .setAttribute("rpc.method", "Upload")
+                .startSpan();
+
+        try (Scope ignored = span.makeCurrent()) {
             GrpcServiceGrpc.GrpcServiceStub stub = GrpcServiceGrpc.newStub(channel);
+            Metadata headers = new Metadata();
+            tracing.currentTraceHeaders().forEach((key, value) ->
+                    headers.put(Metadata.Key.of(key, Metadata.ASCII_STRING_MARSHALLER), value));
+            stub = stub.withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
             UploadContext context = new UploadContext();
 
             StreamObserver<FileChunk> requestObserver = openStream(stub, context);
@@ -59,11 +77,18 @@ public class GrpcSender extends Base implements Sender {
             requestObserver.onCompleted();
 
             waitForCompletion(context, filepath);
+            span.setStatus(StatusCode.OK);
         } catch (SendException e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR, e.getMessage() != null ? e.getMessage() : "gRPC send failed");
             throw e;
         } catch (Exception e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             error("gRPC send failed: {}", e.getMessage(), e);
             throw new SendException("gRPC send failed");
+        } finally {
+            span.end();
         }
     }
 

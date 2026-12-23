@@ -3,6 +3,10 @@ package ru.mealcard.accountsDispatcher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.context.Scope;
 import ru.mealcard.Base;
 import ru.mealcard.accountsDispatcher.dto.RegisterAccountRequestDto;
 import ru.mealcard.accountsDispatcher.dto.Target;
@@ -10,6 +14,7 @@ import ru.mealcard.config.Config;
 import ru.mealcard.metrics.MetricsRegistry;
 import ru.mealcard.repository.AccountRepository;
 import ru.mealcard.service.DatabaseManager;
+import ru.mealcard.tracing.TracingRegistry;
 import ru.mealcard.utils.enums.BatchStatus;
 
 import java.net.URI;
@@ -146,14 +151,36 @@ public class SyncDispatcherService extends Base {
     }
 
     private HttpResponse<String> sendRequest(String payload) throws Exception {
-            HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(dispatcherUrl + "/api/v1/accounts/register-account"))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
-                .timeout(java.time.Duration.ofSeconds(requestTimeoutSeconds))
-                .build();
+        TracingRegistry tracing = TracingRegistry.getInstance();
+        String url = dispatcherUrl + "/api/v1/accounts/register-account";
+        Span span = tracing.tracer().spanBuilder("POST dispatcher register-account")
+                .setSpanKind(SpanKind.CLIENT)
+                .setAttribute("http.request.method", "POST")
+                .setAttribute("url.full", url)
+                .startSpan();
 
-        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        try (Scope ignored = span.makeCurrent()) {
+            HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload))
+                    .timeout(java.time.Duration.ofSeconds(requestTimeoutSeconds));
+            tracing.currentTraceHeaders().forEach(requestBuilder::header);
+            HttpRequest request = requestBuilder.build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            span.setAttribute("http.response.status_code", response.statusCode());
+            if (response.statusCode() >= 400) {
+                span.setStatus(StatusCode.ERROR, "HTTP " + response.statusCode());
+            }
+            return response;
+        } catch (Exception e) {
+            span.recordException(e);
+            span.setStatus(StatusCode.ERROR, e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            throw e;
+        } finally {
+            span.end();
+        }
     }
 
     public void shutdown() {
